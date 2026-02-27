@@ -1,0 +1,21 @@
+{
+  "name": "leadsender",
+  "version": "1.0.0",
+  "description": "Test task: Express REST API with GramJS and file session",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "NODE_ENV=development node src/server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "dotenv": "^17.3.1",
+    "express": "^5.2.1",
+    "input": "^1.0.1",
+    "morgan": "^1.10.1",
+    "telegram": "^2.26.22"
+  }
+}

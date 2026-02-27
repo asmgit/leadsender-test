@@ -5,7 +5,8 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "NODE_ENV=development node src/server.js"
+    "dev": "NODE_ENV=development node src/server.js",
+    "bench:auth": "node scripts/autocannon-auth.js"
   },
   "keywords": [],
   "author": "",
@@ -17,5 +18,8 @@
     "input": "^1.0.1",
     "morgan": "^1.10.1",
     "telegram": "^2.26.22"
+  },
+  "devDependencies": {
+    "autocannon": "^8.0.0"
   }
 }

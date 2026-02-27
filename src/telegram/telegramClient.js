@@ -11,9 +11,13 @@ const {
   validateConfig,
 } = require('../config/telegramConfig');
 
-let clientInstance = null;
-
 const sessionFilePath = path.join(process.cwd(), TELEGRAM_SESSION_FILE);
+
+function createError(code) {
+  const error = new Error(code);
+  error.code = code;
+  return error;
+}
 
 async function readSessionFromFile() {
   try {
@@ -69,6 +73,8 @@ async function interactiveAuthorize(client) {
   }
 }
 
+let clientInstance = null;
+
 async function initTelegramClient() {
   if (clientInstance) {
     return clientInstance;
@@ -97,6 +103,23 @@ async function initTelegramClient() {
   return clientInstance;
 }
 
+let clientInstanceAutorized = null;
+
+async function getClientInstanceAutorized() {
+  if (clientInstanceAutorized) {
+    return clientInstanceAutorized;
+  }
+
+  const client = await initTelegramClient();
+
+  if (!(await isAuthorized())) {
+    throw createError('UNAUTHORIZED');
+  }
+  
+  clientInstanceAutorized = client;
+  return clientInstanceAutorized;
+}
+
 async function isAuthorized() {
   const client = await initTelegramClient();
   try {
@@ -108,11 +131,11 @@ async function isAuthorized() {
 }
 
 function normalizePhone(phone) {
-  if (!phone) return null;
+  if (!phone) throw createError('INVALID_PHONE');;
   const cleaned = phone.replace(/\s+/g, '');
   const re = /^\+?\d{10,15}$/;
   if (!re.test(cleaned)) {
-    return null;
+    throw createError('INVALID_PHONE');
   }
   return cleaned.startsWith('+') ? cleaned : `+${cleaned}`;
 }
@@ -121,12 +144,6 @@ async function importContactByPhone(phone) {
   const client = await initTelegramClient();
 
   const normalized = normalizePhone(phone);
-  if (!normalized) {
-    const error = new Error('INVALID_PHONE');
-    error.code = 'INVALID_PHONE';
-    throw error;
-  }
-
   try {
     const result = await client.invoke(
       new Api.contacts.ImportContacts({
@@ -142,9 +159,7 @@ async function importContactByPhone(phone) {
     );
 
     if (!result || !result.users || result.users.length === 0) {
-      const error = new Error('USER_NOT_FOUND');
-      error.code = 'USER_NOT_FOUND';
-      throw error;
+      throw createError('USER_NOT_FOUND');
     }
 
     return { user: result.users[0], phone: normalized };
@@ -154,13 +169,7 @@ async function importContactByPhone(phone) {
 }
 
 async function sendMessageToPhone(phone, message) {
-  const client = await initTelegramClient();
-
-  if (!(await isAuthorized())) {
-    const error = new Error('UNAUTHORIZED');
-    error.code = 'UNAUTHORIZED';
-    throw error;
-  }
+  const client = await getClientInstanceAutorized();
 
   const { user, phone: normalized } = await importContactByPhone(phone);
 
@@ -173,33 +182,22 @@ async function sendMessageToPhone(phone, message) {
 }
 
 function normalizeUsername(username) {
-  if (!username) return null;
+  if (!username) throw createError('INVALID_USERNAME');
   let u = username.trim();
   if (u.startsWith('@')) {
     u = u.slice(1);
   }
   const re = /^[a-zA-Z0-9_]{5,32}$/;
   if (!re.test(u)) {
-    return null;
+    throw createError('INVALID_USERNAME');
   }
   return u;
 }
 
 async function sendMessageToUsername(username, message) {
-  const client = await initTelegramClient();
-
-  if (!(await isAuthorized())) {
-    const error = new Error('UNAUTHORIZED');
-    error.code = 'UNAUTHORIZED';
-    throw error;
-  }
+  const client = await getClientInstanceAutorized();
 
   const normalized = normalizeUsername(username);
-  if (!normalized) {
-    const error = new Error('INVALID_USERNAME');
-    error.code = 'INVALID_USERNAME';
-    throw error;
-  }
 
   try {
     const entity = await client.getEntity(normalized);
@@ -212,41 +210,25 @@ async function sendMessageToUsername(username, message) {
 
 function mapTelegramError(err) {
   if (!err) {
-    const error = new Error('TELEGRAM_API_ERROR');
-    error.code = 'TELEGRAM_API_ERROR';
-    return error;
+    return createError('TELEGRAM_API_ERROR');
   }
 
   const msg = String(err.message || err.errorMessage || '').toUpperCase();
 
-  if (msg.includes('FLOOD')) {
-    const error = new Error('FLOOD');
-    error.code = 'FLOOD';
-    return error;
-  }
-
   if (msg.includes('FLOOD_WAIT')) {
-    const error = new Error('FLOOD_WAIT');
-    error.code = 'FLOOD_WAIT';
-    return error;
+    return createError('FLOOD_WAIT');
   }
 
   if (msg.includes('PHONE_NUMBER_INVALID')) {
-    const error = new Error('INVALID_PHONE');
-    error.code = 'INVALID_PHONE';
-    return error;
+    return createError('INVALID_PHONE');
   }
 
   if (msg.includes('USER_NOT_MUTUAL_CONTACT') || msg.includes('USER_ID_INVALID')) {
-    const error = new Error('USER_NOT_FOUND');
-    error.code = 'USER_NOT_FOUND';
-    return error;
+    return createError('USER_NOT_FOUND');
   }
 
   if (msg.includes('USERNAME_INVALID')) {
-    const error = new Error('USER_NOT_FOUND');
-    error.code = 'USER_NOT_FOUND';
-    return error;
+    return createError('USER_NOT_FOUND');
   }
 
   if (err.code === 'INVALID_PHONE') {
@@ -257,9 +239,7 @@ function mapTelegramError(err) {
     return err;
   }
 
-  const generic = new Error('TELEGRAM_API_ERROR');
-  generic.code = 'TELEGRAM_API_ERROR';
-  return generic;
+  return createError('TELEGRAM_API_ERROR');
 }
 
 module.exports = {
